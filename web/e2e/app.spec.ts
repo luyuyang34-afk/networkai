@@ -88,8 +88,15 @@ test("like toggles optimistically and persists", async ({ page }) => {
   const post = page.getByTestId("post").first();
   const count = post.getByTestId("like-count");
   const before = Number(await count.textContent());
+  // The count flips optimistically before the request finishes. Wait for the
+  // server to accept the like before reloading: a reload aborts an in-flight
+  // request, so on a slow runner the like was never saved (flaky in CI).
+  const saved = page.waitForResponse(
+    (r) => r.url().endsWith("/like") && r.request().method() === "POST" && r.ok(),
+  );
   await post.getByRole("button", { name: "Like" }).click();
   await expect(count).toHaveText(String(before + 1));
+  await saved;
   await page.reload();
   await expect(page.getByTestId("post").first().getByRole("button", { name: "Unlike" })).toBeVisible();
   await page.getByTestId("post").first().getByRole("button", { name: "Unlike" }).click();
